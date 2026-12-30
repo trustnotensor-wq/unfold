@@ -1,6 +1,8 @@
 import { Failure, httpStatus } from '@/src/contracts'
 import { cleanPage } from '@/src/fidelity'
 import { acquire } from '@/src/retrieval'
+import { renderWorksheet } from '@/src/recovery/grid'
+import { gridUrl, sheetHost, sheetRequest } from '@/src/recovery/sheets'
 
 type Options = {
   host: string
@@ -36,7 +38,7 @@ export const createHandler = ({host,revision,retrieve=acquire,log=console.info}:
     const traceId=crypto.randomUUID()
     headers.set('X-Unfold-Request-Id',traceId)
     const started=performance.now()
-    const event:Record<string,unknown>={traceId,revision,retries:0,method:'direct'}
+    const event:Record<string,unknown>={traceId,revision,retries:0,recoveries:0,method:'none'}
     let admitted=false
     try {
       const urls=searchParams.getAll('url')
@@ -45,19 +47,41 @@ export const createHandler = ({host,revision,retrieve=acquire,log=console.info}:
       active++
       admitted=true
       const captured=await retrieve(urls[0],host,request.signal)
+      event.method=captured.method
       event.acquisitionMs=captured.durationMs
       event.bytes=captured.bytes
-      // A redirected document can be a login page or another record.
-      const requested=new URL(captured.requestedUrl)
-      requested.hash=''
-      if(captured.finalUrl!==requested.href)throw new Failure('incomplete')
-      const clean=cleanPage(captured)
-      if(performance.now()-started>30_000)throw new Failure('timeout')
+      if (captured.requestedUrl!==urls[0]) throw new Failure('incomplete')
+      let clean:string
+      if (captured.method==='sheet-html') {
+        const {gid,indexUrl}=sheetRequest(captured.requestedUrl)
+        const {tab,finalUrl}=captured
+        if (host!==sheetHost || (gid!==null && gid!==tab.gid) || finalUrl!==tab.url ||
+            finalUrl!==gridUrl(indexUrl,tab.gid)) throw new Failure('incomplete')
+        event.recoveries=1
+        const result=renderWorksheet(captured.html,tab,started+30_000)
+        event.rows=result.rows
+        headers.set('X-Unfold-Rows',String(result.rows))
+        headers.set('X-Robots-Tag','noindex, nofollow, nosnippet, noarchive')
+        clean=result.html
+      } else {
+        // A redirected document can be a login page or another record.
+        const requested=new URL(captured.requestedUrl)
+        requested.hash=''
+        if(host===sheetHost || captured.finalUrl!==requested.href)throw new Failure('incomplete')
+        clean=cleanPage(captured)
+      }
+      const acceptsGzip=request.headers.get('accept-encoding')?.toLowerCase().split(',').some(item=>item.trim()==='gzip')
+      const body=captured.method==='sheet-html' && clean.length>=4096 && acceptsGzip
+        ? Bun.gzipSync(clean,{level:4}) : clean
+      if(request.signal.aborted || performance.now()-started>30_000)throw new Failure('timeout')
+      if(captured.method==='sheet-html') headers.set('Vary','Accept-Encoding')
+      if(typeof body!=='string') headers.set('Content-Encoding','gzip')
       headers.set('Content-Type','text/html; charset=utf-8')
       headers.set('X-Unfold-Method',captured.method)
+      headers.set('X-Unfold-Recoveries',String(event.recoveries))
       headers.set('X-Unfold-Retries','0')
       event.verdict='accepted'
-      return new Response(clean,{headers})
+      return new Response(body,{headers})
     }catch(error){
       const reason=error instanceof Failure?error.reason:'upstream'
       event.verdict=reason

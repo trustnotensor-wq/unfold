@@ -2,7 +2,7 @@ import type { IncomingMessage } from 'node:http'
 import { get, type RequestOptions } from 'node:https'
 import { Failure, type Capture } from '@/src/contracts'
 
-const maxBytes = 10 * 1024 * 1024
+const directLimit = 10 * 1024 * 1024
 export type SourceResponse = Pick<IncomingMessage, 'headers' | 'complete' | 'statusCode'> &
   AsyncIterable<Uint8Array> & { destroy: () => void }
 
@@ -28,7 +28,8 @@ export const requestPinned = (url: URL, address: string, signal: AbortSignal) =>
     get(pinnedOptions(url, address, signal), resolve).once('error', reject)
   })
 
-export const readDocument = async (response: SourceResponse): Promise<Pick<Capture, 'html' | 'contentType' | 'bytes'>> => {
+export const readDocument = async (response: SourceResponse, maxBytes = directLimit): Promise<Pick<Capture, 'html' | 'contentType' | 'bytes'>> => {
+  if (!Number.isSafeInteger(maxBytes) || maxBytes<=0 || maxBytes>12*1024*1024) throw new Failure('incomplete')
   const contentType = response.headers['content-type'] ?? ''
   const encoding = response.headers['content-encoding'] ?? 'identity'
   const charset = /;\s*charset\s*=\s*["']?([^\s;"']+)/i.exec(contentType)?.[1] ?? 'utf-8'

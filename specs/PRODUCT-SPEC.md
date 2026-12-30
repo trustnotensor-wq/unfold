@@ -346,6 +346,8 @@ These are project defaults, subject to measured remote performance.
 | Maximum additional recovery attempts | 1 |
 | Production response caching | Disabled |
 
+The [public worksheet decision](decisions/002-worksheet-recovery.md) specifies one measured exception. The index and HTML tab share a 12 MiB source budget with no redirects. The index is limited to 1 MiB and reconstructed HTML to 10 MiB before optional gzip. Direct retrieval still uses the defaults.
+
 The capture contract carries requested URL, final URL, source identity, content type, captured HTML, duration and acquisition method.
 
 **Exit criterion:** Controlled tests demonstrate correct retrieval, cancellation, redirect enforcement and rejection of unsupported destinations without unauthorized outbound requests.

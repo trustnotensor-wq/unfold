@@ -1,50 +1,64 @@
 # Unfold
 
-A Bun and TypeScript service that fetches fresh HTML from one permitted publisher. Private evaluation tools compare String and the deployed service against independently verified document facts. They never submit a job application.
+Unfold turns a public Google Sheets editor link into a clean HTML table. It retrieves a fresh copy of the selected tab, verifies its identity and returns the visible cells in order. The production service runs on Bun and has no String credentials or stored answers.
 
-[Live VAT example](https://unfold.34-61-73-229.sslip.io/fetch?url=https%3A%2F%2Fwww.gov.uk%2Fvat-rates) · [Health](https://unfold.34-61-73-229.sslip.io/health) · [Product specification](specs/PRODUCT-SPEC.md) · [Evidence](specs/verification/results.md)
+[Open the recovered archive](https://unfold.34-61-73-229.sslip.io/fetch?url=https%3A%2F%2Fdocs.google.com%2Fspreadsheets%2Fd%2F183mRBRqs2jOyP0qZWXN8dUd02D4vL0Mov_kgYF8HORM%2Fedit%3Fgid%3D0) · [Original spreadsheet](https://docs.google.com/spreadsheets/d/183mRBRqs2jOyP0qZWXN8dUd02D4vL0Mov_kgYF8HORM/edit?gid=0) · [Try a different workbook](https://unfold.34-61-73-229.sslip.io/fetch?url=https%3A%2F%2Fdocs.google.com%2Fspreadsheets%2Fd%2F1Kv3MbgFSgtSDnEGkA2JacrSjunRu0umHeZCtcMeqO5E%2Fedit%3Fgid%3D0) · [Health](https://unfold.34-61-73-229.sslip.io/health)
 
-The current host is www.gov.uk for control testing. GOV.UK material is Crown copyright under the [Open Government Licence v3.0](https://www.nationalarchives.gov.uk/doc/open-government-licence/version/3/) except where otherwise stated. A successful control cannot be submitted as a String failure.
+## What failed
 
-## Runtime
+TinyFish helped locate the [DOAJ historical journal log](https://doaj.org/terms/#metadata). String returned HTTP 200 for the editor page. Its preview contained an initial portion of the document. With JavaScript, inline frames, a canvas wait and network-idle controls, the rendered HTML contained a canvas and a few interface rows. None of 13 sampled values appeared in visible text. A separate response-only request did find nine of the values inside an internal payload.
 
-Install with `rtk bun install --frozen-lockfile`. The external watcher owns `rtk bun run dev` on 127.0.0.1 port 3000. Never start a duplicate watcher. Production requires UNFOLD_HOST (one hostname) and UNFOLD_REVISION (deployment identifier). The public process does not need any API secrets.
+Unfold uses Google’s public HTML representation of the same tab. It recovered **17,898 rows and 465,348 data cells**. The original and ten other workbooks matched independent reference digests. The [verification report](specs/verification/results.md) includes the first failed benchmark and a fresh 20/20 run after correction. [String reviews partial responses individually](https://usestring.ai/careers/apply?tab=scraping). No application was submitted.
+
+## Fetch a worksheet
 
 ```sh
-rtk curl -fsSG --data-urlencode 'url=https://www.gov.uk/vat-rates' http://127.0.0.1:3000/fetch
+rtk proxy curl -fsSG --compressed \
+  --data-urlencode 'url=https://docs.google.com/spreadsheets/d/183mRBRqs2jOyP0qZWXN8dUd02D4vL0Mov_kgYF8HORM/edit?gid=0' \
+  'https://unfold.34-61-73-229.sslip.io/fetch' -D headers.txt -o recovered.html
+rtk read headers.txt
+```
+
+Supply exactly one `url`. Use a public `https://docs.google.com/spreadsheets/d/<id>/edit` link. Choose the tab using `?gid=…` or `#gid=…`. Omit both to select the first listed tab. Encode the complete link so the inner fragment reaches the server. Private documents, ranges, conflicting IDs, redirects and other Google products are refused. The result preserves text and supported table structure. Charts, styling and interactive features are excluded.
+
+Successful responses return inert UTF-8 HTML with `X-Unfold-Request-Id`, `X-Unfold-Revision`, `X-Unfold-Method` and `X-Unfold-Rows`. Errors include a safe reason and trace. Each request gets one public index and one tab from the approved host. Both reads share a 30-second deadline and 12 MiB input cap. Output is capped at 10 MiB before optional gzip. The service allows four concurrent requests and spaces source requests at least one second apart. See the [recovery decision](specs/decisions/002-worksheet-recovery.md).
+
+## Local verification
+
+Install dependencies with `rtk bun install --frozen-lockfile`. The external watcher owns `rtk bun run dev` at `http://127.0.0.1:3000`. Use that origin instead of the public one for local tests. Production requires `UNFOLD_HOST` and `UNFOLD_REVISION`. The old GOV.UK deployment was a [direct retrieval control](specs/decisions/001-direct-retrieval.md).
+
+```sh
 rtk bun test
 rtk bun run replay
 rtk bun run typecheck
+rtk proxy curl -fsS --compressed 'https://docs.google.com/spreadsheets/d/183mRBRqs2jOyP0qZWXN8dUd02D4vL0Mov_kgYF8HORM/htmlview/sheet?headers=true&gid=0' -o source.html
+rtk bun tools/benchmark/verify-grid.ts source.html recovered.html
 ```
 
-GET /fetch accepts exactly one URL. Success returns inert UTF-8 HTML and an X-Unfold-Request-Id trace. Errors expose a safe category and trace. The network client pins a validated public IP per hop with TLS for the approved hostname. The deadline is 30 seconds with at most 5 redirects, 4 concurrent requests and 10 MiB per source. See [supported cases and limits](specs/decisions/001-direct-retrieval.md).
+Use an empty temporary directory for downloaded files. The comparison checks the ordered, whitespace-normalized cell values, row labels, blank cells and merged spans. It fails on a mismatch. It does not establish that the publisher exposed every row in the underlying workbook.
 
-## Private qualification
+## Private qualification and handoff
 
-Use only authorized public sources. Record the permission, exact URL, independent reference, ordered facts and frame requirements in `tools/qualification/registry.ts`. Check the dates of dynamic records before testing. Put STRING_API_KEY only in the ignored local .env file. A key enables authenticated controls and may consume credits.
+Record exact URLs, authorized public sources and independent facts in `tools/qualification/registry.ts`. Put `STRING_API_KEY` only in the ignored local `.env`. Running `qualify` against the live API may consume credits. Inspection and comparison use saved metadata.
 
 ```sh
 rtk bun run candidates
-rtk bun run qualify vat
+rtk bun run qualify journals
 rtk bun run inspect <qualification-run>
 rtk bun run compare <qualification-run>
 ```
 
-Replace angle-bracket arguments with the printed local run IDs. Each trial appends a separate line to the private artifacts directory. The [String JSON response](https://docs.usestring.ai/fetch/response-formats) preserves HTML and destination status. The private runner stops as soon as the expected facts appear. Otherwise it tries JavaScript, network idle, inline frames if appropriate, and a repeat. Inspect the actual result before pursuing a candidate. If a targeted wait solves the issue, exclude it. Do not use an Unfold trace ID or a local run ID in the [application](https://usestring.ai/careers/apply?tab=scraping).
+For Sheets the private runner compares preview, rendered HTML, network idle, inline frames, a canvas wait with network capture, [response-only retrieval](https://docs.usestring.ai/fetch/xhr-capture) and a repeat. A timeout, missing ID, access barrier, truncated capture or changed identity is inconclusive. Use only the failing String `x-request-id` for the application.
 
-## Benchmark and manual handoff
-
-Freeze the deployment and select ten previously unseen URLs. A private manifest holds endpoint (HTTPS origin without trailing slash), revision, target and pages. Each page has url and a facts array of at least three distinct visible strings in reading order. Select identity, significant value and closing content from independent evidence. The local control manifests at artifacts/control.json and artifacts/control2.json illustrate the format.
+Freeze the runtime before selecting ten new workbook IDs. A private manifest holds the endpoint origin, revision, original target and grid digest. Each additional document needs its editor URL, exact public tab reference, attribution, digest and at least three ordered facts. The local `artifacts/sheets2.json` shows the format. A used cohort can be replayed for regression testing. Select new documents after any runtime correction.
 
 ```sh
-rtk bun run benchmark artifacts/control2.json
+rtk bun run benchmark artifacts/sheets2.json
 rtk bun run report <benchmark-run>
 rtk bun run promote <benchmark-run>
-rtk bun run submit-draft <benchmark-run> <qualification-run>
+rtk bun run submit-draft <benchmark-run> <qualification-run> [earlier-benchmark-run]
 ```
 
-Promotion only evaluates holdout coverage. It has no deployment side effects. Draft generation additionally requires the matching failed String run and a fresh successful original page. It writes eight private files under submission/ for human review. Check the live form, attribution, current applicability of all facts and applicant answers before any manual submission.
+Replace placeholders with local evidence IDs. The optional final argument includes the previous cohort and checks for overlap. Promotion only evaluates results. Draft generation rechecks the original live target and writes eight private files under `submission/`. Personal answers and submission remain manual.
 
-## Operations
-
-[Dokploy runbook](deployment/README.md). Keep .env, private artifacts, personal answers and local credentials outside all deployment bundles.
+[Product specification](specs/PRODUCT-SPEC.md) · [Dokploy runbook](deployment/README.md). Keep local credentials, captures, artifacts and applicant details out of the deployment bundle.

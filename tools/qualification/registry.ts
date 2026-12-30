@@ -2,6 +2,15 @@ import type {Candidate} from '@/tools/qualification/rules'
 
 // Approved test inputs only. The public service cannot import this module.
 export const candidates:Record<string,Candidate>={
+  journals:{
+    url:'https://docs.google.com/spreadsheets/d/183mRBRqs2jOyP0qZWXN8dUd02D4vL0Mov_kgYF8HORM/edit?gid=0',
+    reference:'https://docs.google.com/spreadsheets/d/183mRBRqs2jOyP0qZWXN8dUd02D4vL0Mov_kgYF8HORM/htmlview/sheet?headers=true&gid=0',
+    permission:'The DOAJ historical change log is public journal metadata under CC0. Source https://doaj.org/terms/#metadata . Use the Added tab as an archive, never as current journal status.',
+    facts:['A change log showing journals added to DOAJ','Lychnos','2004-4852','10-May-2023',
+      'Revista Internacional de Ciências','2316-7041','18-Nov-2014','Revista Digital de Derecho Administrativo',
+      '2145-2946','1981-9900','GEOmedia','2283-5687','7-June-2013'],
+    frames:true, worksheet:{rows:17898}
+  },
   pib:{
     url:'https://www.pib.gov.in/Pressreleaseshare.aspx?PRID=2098353&lang=2&reg=3',
     reference:'https://www.pib.gov.in/Pressreleaseshare.aspx?PRID=2098353&lang=2&reg=3',

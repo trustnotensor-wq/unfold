@@ -1,3 +1,5 @@
+import type { SheetTab } from '@/src/recovery/sheets'
+
 export type Capture = {
   requestedUrl: string
   finalUrl: string
@@ -5,8 +7,7 @@ export type Capture = {
   html: string
   durationMs: number
   bytes: number
-  method: 'direct'
-}
+} & ({method:'direct'} | {method:'sheet-html', tab:SheetTab})
 
 export const httpStatus = {
   invalid: 400, denied: 403, unsupported: 415, incomplete: 422,

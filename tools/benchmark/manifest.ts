@@ -1,10 +1,12 @@
 import { isIP } from 'node:net'
+import type { GridDigest } from '@/tools/benchmark/verify-grid'
 
 export type Manifest = {
   endpoint: string
   target: string
+  targetGrid?: GridDigest
   revision: string
-  pages: { url: string; facts: string[] }[]
+  pages: { url: string; facts: string[]; grid?: GridDigest; reference?: string; permission?: string }[]
 }
 
 export const cleanText = (text: string) => text.replace(/\s+/gu, ' ').trim()
@@ -17,7 +19,11 @@ const publicUrl = (raw: string) => {
   return url
 }
 
-export const validateManifest = ({ endpoint, target, pages, revision }: Manifest): void => {
+const validGrid = (grid?:GridDigest) => grid &&
+  [grid.rows,grid.cells,grid.blanks].every(n=>Number.isSafeInteger(n)&&n>=0) &&
+  grid.rows>0 && grid.cells>grid.blanks && /^[a-f0-9]{64}$/.test(grid.sha256)
+
+export const validateManifest = ({ endpoint, target, pages, revision, targetGrid }: Manifest): void => {
   const source = publicUrl(target)
   const service = publicUrl(endpoint)
   if (service.origin !== endpoint || service.origin === source.origin)
@@ -27,8 +33,18 @@ export const validateManifest = ({ endpoint, target, pages, revision }: Manifest
 
   const seen = new Set<string>()
   const references = new Set<string>()
-  for (const page of [{ url: target }, ...pages]) {
+  const books = new Set<string>()
+  for (const page of [{ url:target,grid:targetGrid } as Manifest['pages'][number], ...pages]) {
     const url = publicUrl(page.url)
+    if (source.hostname==='docs.google.com') {
+      const book = /^\/spreadsheets\/d\/([\w-]{20,100})\/edit$/.exec(url.pathname)?.[1]
+      if (!book || books.has(book) || !/^\?gid=(?:0|[1-9]\d{0,9})$/.test(url.search) || !validGrid(page.grid))
+        throw Error('Expected distinct public workbooks with complete source evidence')
+      books.add(book)
+      if (page.url!==target && (!page.permission?.trim() ||
+           page.reference!==page.url.replace('/edit?', '/htmlview/sheet?headers=true&')))
+        throw Error('Invalid reference for this worksheet')
+    }
     // Compare canonical identities only. The runner sends the original URL intact.
     url.searchParams.sort()
     if (url.origin !== source.origin || seen.has(url.href))

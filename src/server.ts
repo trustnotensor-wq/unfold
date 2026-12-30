@@ -1,7 +1,8 @@
 import {createHandler} from '@/src/http/handler'
+import {sheetHost} from '@/src/recovery/sheets'
 
 const production=process.env.NODE_ENV==='production'
-const host=process.env.UNFOLD_HOST || (production?'':'www.gov.uk')
+const host=process.env.UNFOLD_HOST || (production?'':sheetHost)
 const revision=process.env.UNFOLD_REVISION || (production?'':'local')
 if(!host || !revision) throw Error('Configure UNFOLD_HOST and UNFOLD_REVISION')
 export const options={

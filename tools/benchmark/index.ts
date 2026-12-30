@@ -1,5 +1,5 @@
 import { type Manifest, validateManifest } from '@/tools/benchmark/manifest'
-import type { Trial } from '@/tools/benchmark/runner'
+import { compareGrid, type Trial } from '@/tools/benchmark/runner'
 
 export { type Manifest, validateManifest } from '@/tools/benchmark/manifest'
 export { type Trial, runBenchmark } from '@/tools/benchmark/runner'
@@ -14,11 +14,11 @@ export const evaluate = (manifest: Manifest, trials: Trial[]) => {
   const failures: Record<string, number> = Object.create(null)
   const signatures = new Map<string, string>()
   const traces = new Set<string>()
-  const remaining = new Map<string, string[]>()
+  const remaining = new Map<string, Manifest['pages'][number]>()
   try {
     validateManifest(manifest)
     for (const page of manifest.pages)
-      for (const sample of [1, 2]) remaining.set(sample + ':' + page.url, page.facts)
+      for (const sample of [1, 2]) remaining.set(sample + ':' + page.url, page)
   } catch {
     reasons.push('Invalid holdout manifest')
   }
@@ -45,7 +45,9 @@ export const evaluate = (manifest: Manifest, trials: Trial[]) => {
       !present(trial.at) || !Number.isFinite(Date.parse(trial.at))) reject('invalid-trace')
     else if (trial.status !== 200 || !nonnegative(trial.elapsedMs) || !nonnegative(trial.bytes) ||
       !trial.bytes || ![0, 1].includes(trial.retries)) reject('invalid-response')
-    else if (JSON.stringify(expected) !== JSON.stringify(trial.observedFacts)) reject('incorrect-facts')
+    else if (JSON.stringify(expected.facts) !== JSON.stringify(trial.observedFacts)) reject('incorrect-facts')
+    else if (expected.grid && (trial.method!=='sheet-html' || trial.recoveries!==1 ||
+      !compareGrid(expected.grid,trial.grid))) reject('grid-mismatch')
     else if (!/^[a-f0-9]{64}$/.test(trial.signature) ||
       (signatures.has(trial.signature) && signatures.get(trial.signature) !== trial.url)) reject('incorrect-document')
     else {

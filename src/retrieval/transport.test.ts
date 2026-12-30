@@ -42,6 +42,13 @@ test('004.2 reject excess bytes with or without declared size', async () => {
   await expect(readDocument(source([Buffer.alloc(limit), Buffer.from('x')]))).rejects.toThrow('incomplete')
 })
 
+test('006.5 enforce the remaining shared budget in bytes, including multibyte and chunked text', async () => {
+  const parts = [Buffer.from('£'), Buffer.from('20')]
+  await expect(readDocument(source(parts),3)).rejects.toThrow('incomplete')
+  await expect(readDocument(source(parts,{'content-length':'4'}),3)).rejects.toThrow('incomplete')
+  expect((await readDocument(source(parts),4)).html).toBe('£20')
+})
+
 test('004.2 unsupported compression, encodings and document types fail before decoding', async () => {
   for (const headers of [
     { 'content-type': 'application/pdf' }, { 'content-type': 'text/html; charset=bad' },

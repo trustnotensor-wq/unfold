@@ -37,6 +37,10 @@ const attributes = (element: Element, tag: string, base: string) => {
 
 const hiddenStyle = /(?:^|;)\s*(?:display\s*:\s*none|visibility\s*:\s*(?:hidden|collapse)|content-visibility\s*:\s*hidden)\s*(?:!\s*important\s*)?(?:;|$)/i
 
+export const isHidden = (element:Element) => element.hasAttribute('hidden') ||
+  element.getAttribute('aria-hidden')?.toLowerCase()==='true' ||
+  hiddenStyle.test(element.getAttribute('style')??'')
+
 export const renderInert = (body: Element, base: string) => {
   const render = (node: Node, depth: number): string => {
     if (depth > 256) throw new Failure('incomplete')
@@ -44,9 +48,7 @@ export const renderInert = (body: Element, base: string) => {
     if (node.nodeType !== 1) return ''
     const element = node as Element
     const tag = element.localName.toLowerCase()
-    if (skip.has(tag) || element.hasAttribute('hidden') ||
-        element.getAttribute('aria-hidden')?.toLowerCase() === 'true' ||
-        hiddenStyle.test(element.getAttribute('style') ?? '')) return ''
+    if (skip.has(tag) || isHidden(element)) return ''
     if (tag === 'br' || tag === 'hr') return `<${tag}>`
     const inner = Array.from(element.childNodes, child => render(child, depth + 1)).join('')
     if (!allow.has(tag)) return inner

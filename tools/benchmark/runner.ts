@@ -2,12 +2,19 @@ import { createHash, randomUUID } from 'node:crypto'
 import axios, { type AxiosAdapter } from 'axios'
 import { matchFacts, visibleDocument } from '@/tools/evidence/visible'
 import { type Manifest, validateManifest } from '@/tools/benchmark/manifest'
+import { gridDigest, type GridDigest } from '@/tools/benchmark/verify-grid'
 
 export type Trial = {
   runId: string; at: string; endpoint: string; target: string; url: string; sample: 1 | 2
   revision: string; status: number; traceId: string; method: string; retries: number
   elapsedMs: number; bytes: number; observedFacts: string[]; signature: string; failure: string | null
+  grid?:GridDigest
+  recoveries?:number
 }
+
+export const compareGrid = (expected:GridDigest, actual?:GridDigest) =>
+  actual?.rows===expected.rows && actual.cells===expected.cells &&
+  actual.blanks===expected.blanks && actual.sha256===expected.sha256
 
 // Independent of production fidelity checks. A plausible title or hidden fallback
 // cannot stand in for visible, ordered facts from the requested document.
@@ -49,6 +56,14 @@ const capture = async (
     else {
       Object.assign(trial, inspect(data, page.facts))
       if (trial.observedFacts.length !== page.facts.length) trial.failure = 'missing-facts'
+      const reference=page.url===manifest.target ? manifest.targetGrid : page.grid
+      if(reference){
+        trial.grid=await gridDigest(new Response(data),false)
+        trial.recoveries=Number(headers['x-unfold-recoveries'])
+        if (trial.method!=='sheet-html'||trial.recoveries!==1 ||
+            String(headers['x-unfold-rows'])!==String(trial.grid.rows))trial.failure='worksheet-provenance'
+        else if(!compareGrid(reference,trial.grid))trial.failure='grid-mismatch'
+      }
     }
   } catch (err) {
     trial.failure = trial.status ? 'invalid-document' :

@@ -3,7 +3,7 @@ import {type Manifest,type Trial, runBenchmark, evaluate, validateManifest} from
 import type {Candidate, Result} from '@/tools/qualification/rules'
 import {packageEvidence} from '@/tools/benchmark/submission'
 
-const [command,id,qualification]=Bun.argv.slice(2)
+const [command,id,qualification,earlier]=Bun.argv.slice(2)
 
 const main=async()=>{
   if(command==='benchmark'){
@@ -19,7 +19,8 @@ const main=async()=>{
   const {input:manifest,rows}=await readRun<Manifest,Trial>('benchmark',id)
   if(command==='submit-draft'){
     const {input:page,rows:attempts}=await readRun<Candidate,Result>('qualification',qualification)
-    console.log('Private draft',await packageEvidence({page,attempts,manifest,rows}))
+    const previous=earlier ? await readRun<Manifest,Trial>('benchmark',earlier) : undefined
+    console.log('Private draft',await packageEvidence({page,attempts,manifest,rows,previous}))
     return
   }
   if(!['promote','report'].includes(command)) throw Error('Unknown benchmark command')
