@@ -1,0 +1,10 @@
+node_modules/
+.pixel/
+.gitnexus/
+.env*
+!.env.example
+artifacts/
+submission/
+coverage/
+*.tsbuildinfo
+.DS_Store

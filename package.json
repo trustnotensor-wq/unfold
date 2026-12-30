@@ -1,0 +1,28 @@
+{
+  "name": "unfold-string",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "bun --watch src/server.ts",
+    "start": "bun src/server.ts",
+    "test": "bun test",
+    "typecheck": "tsc --noEmit",
+    "qualify": "bun tools/qualification/cli.ts qualify",
+    "inspect": "bun tools/qualification/cli.ts inspect",
+    "compare": "bun tools/qualification/cli.ts compare",
+    "candidates": "bun tools/qualification/cli.ts candidates",
+    "benchmark": "bun tools/benchmark/cli.ts benchmark",
+    "report": "bun tools/benchmark/cli.ts report",
+    "promote": "bun tools/benchmark/cli.ts promote",
+    "submit-draft": "bun tools/benchmark/cli.ts submit-draft",
+    "replay": "bun test src/fidelity tests/fixtures tools/benchmark"
+  },
+  "dependencies": {
+    "axios": "^1.23.0",
+    "linkedom": "^0.18.15"
+  },
+  "devDependencies": {
+    "@types/bun": "^1.5.0",
+    "typescript": "^7.1.2"
+  }
+}
